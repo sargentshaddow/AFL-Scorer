@@ -1,0 +1,37 @@
+workflows:
+  ios-unsigned:
+    name: AFL Scorer unsigned IPA
+    instance_type: mac_mini_m2
+    max_build_duration: 30
+    environment:
+      xcode: latest
+      vars:
+        XCODE_PROJECT: "AFLScore.xcodeproj"
+        XCODE_SCHEME: "AFLScore"
+    scripts:
+      - name: Install XcodeGen
+        script: brew install xcodegen
+      - name: Check source files
+        script: |
+          ls -R Sources
+          test -d Sources/Assets.xcassets/AppIcon.appiconset || echo "WARNING: app icon folder missing"
+      - name: Generate Xcode project
+        script: xcodegen generate
+      - name: Build (unsigned)
+        script: |
+          xcodebuild -project "$XCODE_PROJECT" \
+            -scheme "$XCODE_SCHEME" \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
+            build
+      - name: Package IPA
+        script: |
+          rm -rf Payload AFLScore.ipa
+          mkdir Payload
+          cp -R build/Build/Products/Release-iphoneos/AFLScore.app Payload/
+          zip -r AFLScore.ipa Payload
+    artifacts:
+      - AFLScore.ipa
