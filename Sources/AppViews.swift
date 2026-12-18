@@ -1,4 +1,5 @@
 import SwiftUI
+import PhotosUI
 
 @main
 struct AFLScoreApp: App {
@@ -7,6 +8,103 @@ struct AFLScoreApp: App {
     var body: some Scene {
         WindowGroup {
             RootView().environmentObject(store)
+        }
+    }
+}
+
+// MARK: - Team logos
+
+/// Shrinks a picked image so it stays small when saved with the team.
+func compressLogo(_ data: Data) -> Data? {
+    guard let image = UIImage(data: data) else { return nil }
+    let maxSide: CGFloat = 240
+    let scale = min(1, maxSide / max(image.size.width, image.size.height))
+    let size = CGSize(width: image.size.width * scale, height: image.size.height * scale)
+    let renderer = UIGraphicsImageRenderer(size: size)
+    let resized = renderer.image { _ in image.draw(in: CGRect(origin: .zero, size: size)) }
+    return resized.jpegData(compressionQuality: 0.8)
+}
+
+struct TeamLogo: View {
+    @EnvironmentObject var store: Store
+    let data: Data?
+    let name: String
+    var size: CGFloat = 40
+
+    var body: some View {
+        Group {
+            if let data, let image = UIImage(data: data) {
+                Image(uiImage: image).resizable().scaledToFill()
+            } else {
+                ZStack {
+                    Circle().fill(store.theme.accent.opacity(0.25))
+                    Text(String(name.prefix(1)).uppercased())
+                        .font(.system(size: size * 0.45, weight: .semibold, design: .rounded))
+                        .foregroundStyle(store.theme.accent)
+                }
+            }
+        }
+        .frame(width: size, height: size)
+        .clipShape(Circle())
+    }
+}
+
+struct LogoPicker: View {
+    @Binding var logo: Data?
+    @State private var item: PhotosPickerItem?
+
+    var body: some View {
+        HStack(spacing: 14) {
+            TeamLogo(data: logo, name: "", size: 56)
+            PhotosPicker(selection: $item, matching: .images) {
+                Text(logo == nil ? "Add logo" : "Change logo")
+            }
+            Spacer()
+            if logo != nil {
+                Button("Remove", role: .destructive) { logo = nil }
+                    .buttonStyle(.borderless)
+            }
+        }
+        .onChange(of: item) { newItem in
+            Task {
+                if let raw = try? await newItem?.loadTransferable(type: Data.self),
+                   let small = compressLogo(raw) {
+                    logo = small
+                }
+            }
+        }
+    }
+}
+
+struct NewTeamView: View {
+    @EnvironmentObject var store: Store
+    @Environment(\.dismiss) var dismiss
+    @State private var name = ""
+    @State private var logo: Data?
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section("Team name") {
+                    TextField("e.g. Geelong", text: $name)
+                }
+                Section("Logo (optional)") {
+                    LogoPicker(logo: $logo)
+                }
+            }
+            .themed()
+            .navigationTitle("New Team")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Save") {
+                        store.teams.append(Team(name: name.trimmingCharacters(in: .whitespaces), logo: logo))
+                        dismiss()
+                    }
+                    .disabled(name.trimmingCharacters(in: .whitespaces).isEmpty)
+                }
+            }
         }
     }
 }
@@ -72,10 +170,13 @@ struct TeamsView: View {
                 }
                 ForEach(store.teams) { team in
                     NavigationLink(value: team.id) {
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(team.name).font(.headline)
-                            Text("\(team.players.count) players")
-                                .font(.caption).foregroundStyle(.secondary)
+                        HStack(spacing: 12) {
+                            TeamLogo(data: team.logo, name: team.name, size: 40)
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(team.name).font(.headline)
+                                Text("\(team.players.count) players")
+                                    .font(.caption).foregroundStyle(.secondary)
+                            }
                         }
                     }
                 }
@@ -89,14 +190,7 @@ struct TeamsView: View {
                     Button { newName = ""; showAdd = true } label: { Image(systemName: "plus") }
                 }
             }
-            .alert("New team", isPresented: $showAdd) {
-                TextField("Team name", text: $newName)
-                Button("Add") {
-                    let n = newName.trimmingCharacters(in: .whitespaces)
-                    if !n.isEmpty { store.teams.append(Team(name: n)) }
-                }
-                Button("Cancel", role: .cancel) {}
-            }
+            .sheet(isPresented: $showAdd) { NewTeamView() }
         }
     }
 }
@@ -113,6 +207,9 @@ struct TeamDetailView: View {
             List {
                 Section("Team name") {
                     TextField("Team name", text: $store.teams[i].name)
+                }
+                Section("Logo") {
+                    LogoPicker(logo: $store.teams[i].logo)
                 }
                 Section("Players (\(store.teams[i].players.count))") {
                     ForEach($store.teams[i].players) { $p in

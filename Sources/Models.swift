@@ -52,6 +52,7 @@ struct Team: Identifiable, Codable, Hashable {
     var id = UUID()
     var name: String
     var players: [Player] = []
+    var logo: Data? = nil
 }
 
 enum ScoreKind: String, Codable {
@@ -115,6 +116,8 @@ struct Tournament: Identifiable, Codable, Hashable {
     var teamIDs: [UUID]
     var quarterMinutes: Int
     var rounds: [FixtureRound] = []
+    var simpleMode: Bool? = nil
+    var isSimple: Bool { simpleMode ?? false }
 }
 
 struct MatchRef: Hashable {
@@ -183,8 +186,9 @@ final class Store: ObservableObject {
 
     // MARK: Tournament editing
 
-    func createTournament(name: String, teamIDs: [UUID], quarterMinutes: Int, generate: Bool) {
+    func createTournament(name: String, teamIDs: [UUID], quarterMinutes: Int, generate: Bool, simple: Bool = false) {
         var t = Tournament(name: name, teamIDs: teamIDs, quarterMinutes: quarterMinutes)
+        t.simpleMode = simple
         if generate { t.rounds = Store.roundRobin(teamIDs, quarterMinutes: quarterMinutes) }
         else { t.rounds = [FixtureRound(name: "Round 1")] }
         tournaments.append(t)

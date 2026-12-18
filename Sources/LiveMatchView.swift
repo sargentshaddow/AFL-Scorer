@@ -119,14 +119,22 @@ struct LiveMatchView: View {
 
     // MARK: Scoring
 
+    private func tap(_ teamID: UUID, _ kind: ScoreKind) {
+        if store.tournament(ref.tid)?.isSimple == true {
+            store.addScore(ref, teamID: teamID, player: nil, kind: kind)
+        } else {
+            pending = PendingScore(teamID: teamID, kind: kind)
+        }
+    }
+
     private func scoringCard(_ m: Match, teamID: UUID) -> some View {
         VStack(spacing: 10) {
             Text(store.teamName(teamID)).font(.headline).lineLimit(1)
-            Button { pending = PendingScore(teamID: teamID, kind: .goal) } label: {
+            Button { tap(teamID, .goal) } label: {
                 Text("Goal  +6").font(.title3.weight(.semibold)).frame(maxWidth: .infinity, minHeight: 54)
             }
             .buttonStyle(.borderedProminent)
-            Button { pending = PendingScore(teamID: teamID, kind: .behind) } label: {
+            Button { tap(teamID, .behind) } label: {
                 Text("Behind  +1").font(.title3.weight(.semibold)).frame(maxWidth: .infinity, minHeight: 54)
             }
             .buttonStyle(.bordered)
@@ -182,7 +190,7 @@ struct LiveMatchView: View {
                     Text("Q\(e.quarter) \(e.clock)")
                         .foregroundStyle(.secondary).monospacedDigit()
                         .frame(width: 80, alignment: .leading)
-                    Text("\(e.kind.label) · \(e.playerName ?? "Unknown")")
+                    Text(e.playerName.map { "\(e.kind.label) · \($0)" } ?? e.kind.label)
                     Spacer()
                     Text(store.teamName(e.teamID)).foregroundStyle(.secondary)
                 }
